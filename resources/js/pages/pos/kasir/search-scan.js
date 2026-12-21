@@ -18,7 +18,8 @@ let globalScanTimer = null;
 let isSubmittingScan = false;
 
 const SCANNER_MAX_INTERVAL_MS = 65; // Interval antar karakter khas scanner (< 65ms)
-const SCANNER_MIN_LENGTH = 5;       // Panjang minimal kode barcode
+const SCANNER_MIN_LENGTH = 5;       // Panjang minimal kode barcode tanpa Enter
+const SCANNER_ENTER_MIN_LENGTH = 3; // Panjang minimal kode barcode bila diakhiri Enter
 
 export function submitBarcodeLangsung(code) {
     if (isSubmittingScan) return;
@@ -89,7 +90,7 @@ export function initGlobalBarcodeScanner() {
             if (e.ctrlKey || e.altKey || e.metaKey) return;
 
             if (e.key === 'Enter') {
-                if (globalScanBuffer.length >= SCANNER_MIN_LENGTH && delta <= SCANNER_MAX_INTERVAL_MS * 2) {
+                if (globalScanBuffer.length >= SCANNER_ENTER_MIN_LENGTH && delta <= SCANNER_MAX_INTERVAL_MS * 2) {
                     e.preventDefault();
                     e.stopPropagation();
                     const codeToSubmit = globalScanBuffer;
@@ -323,13 +324,13 @@ export function renderSearchItmResults(items) {
     if (!list) return;
 
     if (items.length === 0) {
-        list.innerHTML = '<div class="p-5 text-center text-sm text-gray-500 font-medium">Tidak ada produk ditemukan di tabel ITM.</div>';
+        list.innerHTML = '<div class="p-5 text-center text-sm text-gray-500 font-medium">Tidak ada produk ditemukan (ITM / BC_OUT).</div>';
         return;
     }
 
     let html = `
         <div class="px-4 py-2 bg-gray-50 border-b border-gray-100 flex items-center justify-between text-[11px] text-gray-500 font-semibold tracking-wide uppercase">
-            <span>Informasi Produk &amp; Harga (Tabel ITM)</span>
+            <span>Informasi Produk &amp; Harga (ITM &amp; BC_OUT)</span>
             <span>${items.length} produk ditemukan</span>
         </div>
     `;
@@ -345,25 +346,50 @@ export function renderSearchItmResults(items) {
             badgeStok = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">Stok Habis</span>`;
         }
 
+        const safeItm = escapeHtml(item.itm);
+
         html += `
-            <div class="flex items-center justify-between p-3.5 hover:bg-gray-50/80 transition-colors">
+            <div
+                ${inStock ? `data-add-itm="${safeItm}"` : ''}
+                class="flex items-center justify-between p-3.5 transition-colors ${inStock ? 'hover:bg-primary-db/5 cursor-pointer group' : 'opacity-60 cursor-not-allowed bg-gray-50/40'}"
+            >
                 <div class="min-w-0 flex-1 pr-4">
                     <div class="flex items-center gap-2 flex-wrap mb-1">
-                        <span class="text-sm font-bold text-gray-900">${escapeHtml(item.des)}</span>
-                        <span class="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-0.5 rounded font-mono font-medium">${escapeHtml(item.itm)}</span>
+                        <span class="text-sm font-bold text-gray-900 group-hover:text-primary-db transition-colors">${escapeHtml(item.des)}</span>
+                        <span class="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-0.5 rounded font-mono font-medium">${safeItm}</span>
                         ${badgeStok}
                     </div>
-                    <p class="text-xs text-gray-500">Kode: <span class="font-mono text-gray-700">${escapeHtml(item.itm)}</span></p>
+                    <p class="text-xs text-gray-500">Kode ITM: <span class="font-mono text-gray-700">${safeItm}</span></p>
                 </div>
-                <div class="text-right flex-shrink-0">
-                    <span class="text-[11px] text-gray-400 font-medium block">Harga Satuan</span>
-                    <span class="text-base font-extrabold text-black font-number">${formatRupiah(item.hrg)}</span>
+                <div class="flex items-center gap-3 flex-shrink-0">
+                    <div class="text-right">
+                        <span class="text-[11px] text-gray-400 font-medium block">Harga Satuan</span>
+                        <span class="text-base font-extrabold text-black font-number">${formatRupiah(item.hrg)}</span>
+                    </div>
+                    ${inStock ? `
+                        <button
+                            type="button"
+                            data-add-itm="${safeItm}"
+                            class="px-3 py-1.5 rounded-lg bg-primary-db hover:bg-primary-sdb text-white text-xs font-bold cursor-pointer transition-colors"
+                        >+ Tambah</button>
+                    ` : ''}
                 </div>
             </div>
         `;
     });
 
     list.innerHTML = html;
+
+    list.querySelectorAll('[data-add-itm]').forEach(el => {
+        el.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const itmCode = this.getAttribute('data-add-itm');
+            if (itmCode) {
+                submitBarcodeLangsung(itmCode);
+            }
+        });
+    });
 }
 
 export function handleScanSubmit(event) {

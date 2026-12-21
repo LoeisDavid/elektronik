@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ITM;
+use App\Models\STS;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -181,5 +182,125 @@ class OpnameStokController extends Controller
         }
 
         return redirect()->route('inventory.opname');
+    }
+
+    /**
+     * Selesaikan sesi opname stok dan perbarui database (STS & STOK ITM):
+     * - Barang yang sebelumnya tercatat Terjual (di STS) namun ter-scan fisik diubah menjadi In Stok.
+     * - Barang yang tidak ter-scan (Checking) sejumlah barang yang diubah akan dijadikan Terjual (di STS).
+     */
+    public function selesai(Request $request)
+    {
+        $validated = $request->validate([
+            'itm'              => 'required|string|max:25',
+            'restored_codes'   => 'nullable|array',
+            'restored_codes.*' => 'string|max:40',
+            'sold_codes'       => 'nullable|array',
+            'sold_codes.*'     => 'string|max:40',
+        ]);
+
+        try {
+            $result = DB::transaction(function () use ($validated) {
+                $item = ITM::where('ITM', $validated['itm'])->firstOrFail();
+
+                $restoredInput = array_values(array_unique(array_filter(array_map(
+                    fn ($v) => trim((string) $v),
+                    $validated['restored_codes'] ?? []
+                ))));
+
+                $soldInput = array_values(array_unique(array_filter(array_map(
+                    fn ($v) => trim((string) $v),
+                    $validated['sold_codes'] ?? []
+                ))));
+
+                $validRestored = [];
+                if (!empty($restoredInput)) {
+                    $validRestored = DB::table('sts')
+                        ->where('ITM', $item->ITM)
+                        ->whereIn('BC_OUT', $restoredInput)
+                        ->pluck('BC_OUT')
+                        ->unique()
+                        ->values()
+                        ->all();
+                }
+
+                $validSold = [];
+                if (!empty($soldInput)) {
+                    $validSold = DB::table('itmdt')
+                        ->where('ITM', $item->ITM)
+                        ->whereIn('BC_OUT', $soldInput)
+                        ->whereNotExists(function ($q) {
+                            $q->select(DB::raw(1))
+                                ->from('sts')
+                                ->whereColumn('sts.BC_OUT', 'itmdt.BC_OUT');
+                        })
+                        ->pluck('BC_OUT')
+                        ->unique()
+                        ->values()
+                        ->all();
+                }
+
+                // Jumlah barang tidak terscan yang berubah menjadi Terjual = sebanyak barang yang diubah menjadi In Stok
+                $swapCount = min(count($validRestored), count($validSold));
+                $swapped = 0;
+
+                for ($i = 0; $i < $swapCount; $i++) {
+                    $oldSoldBc = $validRestored[$i];
+                    $newSoldBc = $validSold[$i];
+
+                    $updated = STS::where('ITM', $item->ITM)
+                        ->where('BC_OUT', $oldSoldBc)
+                        ->orderBy('REC')
+                        ->limit(1)
+                        ->update(['BC_OUT' => $newSoldBc]);
+
+                    if ($updated > 0) {
+                        $swapped++;
+                    }
+                }
+
+                // Jika masih ada sisa barang yang diubah ke In Stok lebih banyak dari jumlah Checking tersedia
+                $removedFromSts = 0;
+                for ($i = $swapCount; $i < count($validRestored); $i++) {
+                    $deleted = STS::where('ITM', $item->ITM)
+                        ->where('BC_OUT', $validRestored[$i])
+                        ->delete();
+                    $removedFromSts += $deleted;
+                }
+
+                // Sinkronkan STOK di tabel ITM dengan jumlah ITMDT yang belum terjual (tidak ada di STS)
+                $stokActual = DB::table('itmdt')
+                    ->where('ITM', $item->ITM)
+                    ->whereNotExists(function ($q) {
+                        $q->select(DB::raw(1))
+                            ->from('sts')
+                            ->whereColumn('sts.BC_OUT', 'itmdt.BC_OUT');
+                    })
+                    ->count();
+
+                $item->STOK = $stokActual;
+                $item->save();
+
+                return [
+                    'restored_count' => count($validRestored),
+                    'swapped_count'  => $swapped,
+                    'removed_sts'    => $removedFromSts,
+                    'stok'           => $stokActual,
+                ];
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Database berhasil diperbarui sesuai hasil opname stok.',
+                'data'    => $result,
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memperbarui database opname stok: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 }

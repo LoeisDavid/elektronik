@@ -195,7 +195,7 @@ class kasirController extends Controller
     }
 
     /**
-     * Pencarian produk dari tabel ITM (berdasarkan Nama/DES, Harga/HRG, dan Kode/ITM).
+     * Pencarian produk dari tabel ITM & ITMDT (berdasarkan Nama/DES, Kode/ITM, Harga/HRG, atau Barcode/BC_OUT).
      * Mengembalikan juga stok unit BC_OUT yang tersedia (ada di ITMDT dan belum terjual di STS).
      */
     public function searchItems(Request $request)
@@ -208,11 +208,22 @@ class kasirController extends Controller
             ]);
         }
 
-        // Cari di tabel ITM berdasarkan DES (nama), ITM (kode), atau HRG (harga)
-        $items = ITM::where(function ($query) use ($q) {
+        // Cari kode ITM yang memiliki BC_OUT atau BC_IN cocok dengan query
+        $matchedItmFromDt = ITMDT::where('BC_OUT', 'LIKE', "%{$q}%")
+            ->orWhere('BC_IN', 'LIKE', "%{$q}%")
+            ->pluck('ITM')
+            ->unique()
+            ->values()
+            ->toArray();
+
+        // Cari di tabel ITM berdasarkan DES (nama), ITM (kode), HRG (harga), atau ITM dari ITMDT (BC_OUT)
+        $items = ITM::where(function ($query) use ($q, $matchedItmFromDt) {
             $query->where('DES', 'LIKE', "%{$q}%")
                   ->orWhere('ITM', 'LIKE', "%{$q}%")
                   ->orWhere('HRG', 'LIKE', "%{$q}%");
+            if (!empty($matchedItmFromDt)) {
+                $query->orWhereIn('ITM', $matchedItmFromDt);
+            }
         })
         ->limit(20)
         ->get();
@@ -256,24 +267,25 @@ class kasirController extends Controller
     }
 
     /**
-     * Memproses input scan barcode manual:
-     * Setiap fisik barang memiliki barcode unik (BC_OUT). Meskipun tipe barang sama,
-     * jika BC_OUT berbeda maka dianggap sebagai barang yang berbeda di dalam keranjang.
+     * Memproses input scan barcode / kode produk manual:
+     * Mendukung input berdasarkan BC_OUT (unit spesifik di ITMDT) maupun kode ITM (master barang di ITM).
+     * Jika menggunakan kode ITM, sistem memilih otomatis 1 unit BC_OUT yang tersedia dan belum ada di keranjang.
      */
     public function scan(Request $request)
     {
-        $code = trim($request->input('BC_OUT') ?? $request->input('code') ?? '');
+        $rawCode = trim($request->input('BC_OUT') ?? $request->input('code') ?? '');
+        $code = $rawCode;
 
         if (!$code) {
-            return redirect()->route('POS.kasir')->with('error', 'Barcode tidak boleh kosong!');
+            return redirect()->route('POS.kasir')->with('error', 'Barcode / kode produk tidak boleh kosong!');
         }
 
         $cart = session()->get('cart', []);
 
-        // 1. Cek di tabel ITMDT khusus berdasarkan BC_OUT apa adanya
+        // 1. Cek terlebih dahulu di tabel ITMDT berdasarkan BC_OUT
         $itmdt = ITMDT::where('BC_OUT', $code)->first();
 
-        // Jika datanya tidak ketemu, coba hapus char paling depan dan paling belakang
+        // Jika datanya tidak ketemu, coba hapus char paling depan dan paling belakang (prefix/suffix scanner)
         if (!$itmdt && strlen($code) >= 3) {
             $candidate = substr($code, 1, -1);
             $candidateItmdt = ITMDT::where('BC_OUT', $candidate)->first();
@@ -283,31 +295,92 @@ class kasirController extends Controller
             }
         }
 
-        // 2. Cek apakah barcode BC_OUT sudah ada di keranjang
-        if (isset($cart[$code])) {
-            return redirect()->route('POS.kasir')->with('warning', 'Barcode "' . $code . '" sudah ada di keranjang!');
+        if ($itmdt) {
+            $bcOut = $itmdt->BC_OUT;
+
+            // Cek apakah barcode BC_OUT sudah ada di keranjang
+            if (isset($cart[$bcOut])) {
+                return redirect()->route('POS.kasir')->with('warning', 'Barcode "' . $bcOut . '" sudah ada di keranjang!');
+            }
+
+            // Cek apakah barcode sudah tercatat di tabel STS (sudah terjual)
+            if (STS::where('BC_OUT', $bcOut)->exists()) {
+                return redirect()->route('POS.kasir')->with('error', 'Barcode "' . $bcOut . '" sudah terjual dan tidak dapat digunakan lagi!');
+            }
+
+            $item = ITM::where('ITM', $itmdt->ITM)->first();
+            if (!$item) {
+                return redirect()->route('POS.kasir')->with('error', 'Master item untuk barcode "' . $bcOut . '" tidak ditemukan!');
+            }
+
+            $cart[$bcOut] = [
+                'id'               => $item->ITM,
+                'code'             => $bcOut,
+                'name'             => $item->DES ?? $item->ITM,
+                'description'      => $item->mrk()?->DES ?? '',
+                'price'            => (float) ($item->HRG ?? 0),
+                'qty'              => 1,
+                'discount'         => 0,
+                'discount_voucher' => 0
+            ];
+
+            session()->put('cart', $cart);
+
+            return redirect()->route('POS.kasir')->with('success', 'Produk "' . ($item->DES ?? $bcOut) . '" (Barcode: ' . $bcOut . ') berhasil ditambahkan!');
         }
 
-        // 3. Cek apakah barcode sudah tercatat di tabel STS (sudah terjual)
-        if (STS::where('BC_OUT', $code)->exists()) {
-            return redirect()->route('POS.kasir')->with('error', 'Barcode "' . $code . '" sudah terjual dan tidak dapat digunakan lagi!');
+        // 2. Cek apakah kode tersebut sudah terjual di STS (meski tidak ada di ITMDT)
+        if (STS::where('BC_OUT', $rawCode)->exists()) {
+            return redirect()->route('POS.kasir')->with('error', 'Barcode "' . $rawCode . '" sudah terjual dan tidak dapat digunakan lagi!');
         }
 
-        if (!$itmdt) {
-            return redirect()->route('POS.kasir')->with('error', 'Barcode "' . $code . '" tidak ditemukan!');
+        // 3. Jika tidak ditemukan sebagai BC_OUT, cek sebagai kode ITM di tabel ITM
+        $item = ITM::where('ITM', $rawCode)->first();
+        if (!$item && strlen($rawCode) >= 3) {
+            $candidateItm = substr($rawCode, 1, -1);
+            $item = ITM::where('ITM', $candidateItm)->first();
         }
-
-        // 4. Ambil data master produk (ITM) berdasarkan ITM milik ITMDT
-        $item = ITM::where('ITM', $itmdt->ITM)->first();
 
         if (!$item) {
-            return redirect()->route('POS.kasir')->with('error', 'Master item untuk barcode "' . $code . '" tidak ditemukan!');
+            return redirect()->route('POS.kasir')->with('error', 'Kode / Barcode "' . $rawCode . '" tidak ditemukan di BC_OUT maupun ITM!');
         }
 
-        // 5. Tambahkan unit ke keranjang belanja
-        $cart[$code] = [
+        // Cari unit ITMDT yang belum terjual di STS dan belum masuk ke keranjang saat ini
+        $cartBcOuts = array_keys($cart);
+        $availableUnit = ITMDT::where('ITM', $item->ITM)
+            ->whereNotExists(function ($query) {
+                $query->select(DB::raw(1))
+                    ->from('sts')
+                    ->whereColumn('sts.BC_OUT', 'itmdt.BC_OUT');
+            })
+            ->when(!empty($cartBcOuts), function ($query) use ($cartBcOuts) {
+                $query->whereNotIn('BC_OUT', $cartBcOuts);
+            })
+            ->orderByRaw('COALESCE(TM, DATE(created_at)) ASC')
+            ->orderBy('BC_OUT', 'asc')
+            ->first();
+
+        if (!$availableUnit) {
+            $hasUnsoldInDb = ITMDT::where('ITM', $item->ITM)
+                ->whereNotExists(function ($query) {
+                    $query->select(DB::raw(1))
+                        ->from('sts')
+                        ->whereColumn('sts.BC_OUT', 'itmdt.BC_OUT');
+                })
+                ->exists();
+
+            if ($hasUnsoldInDb) {
+                return redirect()->route('POS.kasir')->with('warning', 'Semua unit tersedia untuk produk "' . ($item->DES ?? $item->ITM) . '" (Kode ITM: ' . $item->ITM . ') sudah ada di keranjang!');
+            }
+
+            return redirect()->route('POS.kasir')->with('error', 'Stok untuk produk "' . ($item->DES ?? $item->ITM) . '" (Kode ITM: ' . $item->ITM . ') sedang kosong atau sudah terjual semua!');
+        }
+
+        $bcOut = $availableUnit->BC_OUT;
+
+        $cart[$bcOut] = [
             'id'               => $item->ITM,
-            'code'             => $code, // Barcode BC_OUT unik untuk unit barang ini
+            'code'             => $bcOut,
             'name'             => $item->DES ?? $item->ITM,
             'description'      => $item->mrk()?->DES ?? '',
             'price'            => (float) ($item->HRG ?? 0),
@@ -318,7 +391,7 @@ class kasirController extends Controller
 
         session()->put('cart', $cart);
 
-        return redirect()->route('POS.kasir')->with('success', 'Produk "' . ($item->DES ?? $code) . '" (Barcode: ' . $code . ') berhasil ditambahkan!');
+        return redirect()->route('POS.kasir')->with('success', 'Produk "' . ($item->DES ?? $item->ITM) . '" (ITM: ' . $item->ITM . ' · Unit: ' . $bcOut . ') berhasil ditambahkan!');
     }
 
     /**

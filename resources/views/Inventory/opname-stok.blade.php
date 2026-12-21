@@ -223,13 +223,18 @@
             </div>
 
             <div class="inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-full border border-[#F2B80C] bg-[#F2B80C]/10 text-[#0D1C43] text-xs font-semibold">
-                <span>Produk Belum Terjual</span>
+                <span>In Stok (Belum Terjual)</span>
                 <span id="chipBelum" class="min-w-[28px] text-center px-2 py-0.5 rounded-full bg-[#F2B80C] text-[#0D1C43]">{{ $cBelum }}</span>
             </div>
 
             <div class="inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-full border border-[#6B7280] bg-gray-100 text-[#6B7280] text-xs font-semibold">
                 <span>Produk Checking</span>
                 <span id="chipChecking" class="min-w-[28px] text-center px-2 py-0.5 rounded-full bg-[#6B7280] text-white">{{ $cChecking }}</span>
+            </div>
+
+            <div class="inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-full border border-indigo-600 bg-indigo-50 text-indigo-800 text-xs font-semibold">
+                <span>Diubah Terjual &rarr; In Stok</span>
+                <span id="chipDiubah" class="min-w-[28px] text-center px-2 py-0.5 rounded-full bg-indigo-600 text-white">0</span>
             </div>
 
         </div>
@@ -264,14 +269,14 @@
             >
         </div>
 
-        <div class="relative w-48">
+        <div class="relative w-56">
             <select
                 id="filterStatus"
                 class="w-full h-10.5 bg-white border border-gray-800 rounded-xl px-3.5 text-sm font-medium text-black transition-all duration-200 hover:border-primary-db hover:bg-primary-db/5 focus:outline-none focus:border-primary-db focus:ring-1 focus:ring-primary-db cursor-pointer shadow-xs"
             >
                 <option value="semua">Status: Semua</option>
                 <option value="checking">Status: Checking</option>
-                <option value="belum_terjual">Status: Belum Terjual</option>
+                <option value="belum_terjual">Status: In Stok (Belum Terjual)</option>
                 <option value="sudah_terjual">Status: Sudah Terjual</option>
             </select>
         </div>
@@ -340,53 +345,113 @@
         {{-- Feedback hasil scan terakhir --}}
         <div id="scanFeedback" class="hidden mt-4 text-xs rounded-md px-4 py-3"></div>
 
-        <div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-3 gap-2 text-center text-[11px]">
+        <div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-4 gap-2 text-center text-[11px]">
             <div>
                 <div class="font-semibold text-[#6B7280]" id="fbCountChecking">0</div>
                 <div class="text-[#6B7280]">Belum Terscan</div>
             </div>
             <div>
                 <div class="font-semibold text-[#F2B80C]" id="fbCountBelum">0</div>
-                <div class="text-[#F2B80C]">Belum Terjual</div>
+                <div class="text-[#F2B80C]">In Stok</div>
             </div>
             <div>
                 <div class="font-semibold text-[#327437]" id="fbCountSudah">0</div>
                 <div class="text-[#327437]">Sudah Terjual</div>
             </div>
+            <div>
+                <div class="font-semibold text-indigo-700" id="fbCountDiubah">0</div>
+                <div class="text-indigo-700">Diubah ke In Stok</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- ================= MODAL: PERINGATAN UBAH TERJUAL -> IN STOK ================= --}}
+<div id="modalKonfirmasiUbahTerjual" class="font-mont hidden fixed inset-0 z-[65] flex items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-gray-200 p-6 space-y-4">
+        <div class="flex items-start gap-3">
+            <div class="w-10 h-10 shrink-0 rounded-full border-2 border-[#D02231] bg-[#D02231]/10 flex items-center justify-center">
+                <span class="text-[#D02231] text-xl font-bold leading-none">!</span>
+            </div>
+            <div class="min-w-0 flex-1">
+                <h2 class="text-base font-bold text-[#0D1C43]">Peringatan: Barang Tercatat Sudah Terjual</h2>
+                <p class="text-xs text-gray-600 mt-1">
+                    Barang di bawah ini tertera <strong class="text-[#327437]">Sudah Terjual</strong> di database, namun fisik barang berhasil ter-scan:
+                </p>
+            </div>
+        </div>
+
+        <div class="rounded-xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs space-y-1">
+            <div class="text-gray-600">Kode Barcode: <span id="ubahSoldBarcode" class="font-mono font-bold text-[#0D1C43]">-</span></div>
+            <div class="text-gray-600">Nama Barang: <span id="ubahSoldNama" class="font-semibold text-[#0D1C43]">-</span></div>
+        </div>
+
+        <p class="text-xs text-[#475569] leading-relaxed">
+            Apakah Anda yakin ingin mengubah status barang ini dari <strong>Terjual</strong> menjadi <strong>In Stok</strong>?
+            Jumlah perubahan akan dicatat, dan saat Anda menekan <strong>Selesai</strong> nanti, barang yang tidak ter-scan (Checking) sejumlah barang yang diubah akan dijadikan <strong>Terjual</strong> lalu database diperbarui.
+        </p>
+
+        <div class="flex gap-3 pt-1">
+            <button id="btnBatalUbahTerjual" type="button" class="flex-1 py-2.5 rounded-lg text-xs font-semibold border border-gray-300 text-[#0D1C43] bg-white hover:bg-gray-100 cursor-pointer transition">
+                Batal
+            </button>
+            <button id="btnYaUbahTerjual" type="button" class="flex-1 py-2.5 rounded-lg text-xs font-semibold bg-[#D02231] hover:bg-[#b51c29] text-white cursor-pointer transition shadow-xs">
+                Ya, Ubah ke In Stok
+            </button>
         </div>
     </div>
 </div>
 
 {{-- ================= MODAL: KONFIRMASI SELESAI ================= --}}
-<div id="modalConfirm" class="font-mont hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop">
-    <div class="bg-white w-full max-w-sm rounded-xl shadow-xl p-6 text-center">
-        <div class="w-10 h-10 mx-auto rounded-full border-2 border-[#F2B80C] flex items-center justify-center mb-3">
-            <span class="text-[#F2B80C] text-xl font-bold leading-none">!</span>
+<div id="modalConfirm" class="font-mont hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white w-full max-w-lg rounded-xl shadow-xl p-6 text-center space-y-4">
+        <div>
+            <div class="w-10 h-10 mx-auto rounded-full border-2 border-[#F2B80C] flex items-center justify-center mb-3">
+                <span class="text-[#F2B80C] text-xl font-bold leading-none">!</span>
+            </div>
+            <h2 class="text-sm font-bold text-[#0D1C43] mb-1">Akhiri Sesi Cek Stok?</h2>
+            <p class="text-xs text-[#6B7280]">
+                Setelah selesai, sesi cek stok ini dianggap berakhir dan perubahan akan disimpan ke database. Pastikan semua barang sudah di-scan.
+            </p>
         </div>
-        <h2 class="text-sm font-bold text-[#0D1C43] mb-1">Akhiri Sesi Cek Stok?</h2>
-        <p class="text-xs text-[#6B7280] mb-5">
-            Setelah selesai, sesi cek stok ini dianggap berakhir. Pastikan semua barang sudah di-scan.
-        </p>
+
+        <div id="confirmSwapBox" class="hidden text-left rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-indigo-900">Penyesuaian Status Opname &rarr; Database</span>
+                <span id="confirmSwapBadge" class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-semibold">0 ditukar</span>
+            </div>
+            <p id="confirmSwapDesc" class="text-[11px] text-indigo-900 leading-relaxed"></p>
+            <div id="confirmCheckingListWrap" class="hidden space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-semibold text-gray-700">
+                    <span>Pilih barang Checking yang menjadi Terjual:</span>
+                    <span id="confirmCheckingPickCount" class="text-indigo-700">0/0 dipilih</span>
+                </div>
+                <div id="confirmCheckingList" class="max-h-40 overflow-y-auto bg-white border border-indigo-200 rounded-lg divide-y divide-gray-100"></div>
+            </div>
+        </div>
+
+        <p id="confirmErrorMsg" class="hidden text-xs text-red-600 font-semibold text-left"></p>
+
         <div class="flex gap-3">
-            <button id="btnBatalSelesai" class="flex-1 py-2 rounded-md text-xs font-semibold border border-[#0D1C43] text-[#0D1C43] bg-white hover:bg-gray-300 active:bg-gray-200 transition-all duration-200">
+            <button id="btnBatalSelesai" type="button" class="flex-1 py-2.5 rounded-md text-xs font-semibold border border-[#0D1C43] text-[#0D1C43] bg-white hover:bg-gray-100 transition-all duration-200 cursor-pointer">
                 Batal
             </button>
-            <button id="btnYaSelesai" class="flex-1 py-2 rounded-md text-xs font-semibold border border-[#D02231] bg-[#D02231]/10 text-[#D02231] hover:bg-[#D02231]/20">
-                Ya, Selesai
+            <button id="btnYaSelesai" type="button" class="flex-1 py-2.5 rounded-md text-xs font-semibold border border-[#D02231] bg-[#D02231] text-white hover:bg-[#b51c29] transition-all duration-200 cursor-pointer">
+                Ya, Selesai &amp; Simpan DB
             </button>
         </div>
     </div>
 </div>
 
 {{-- ================= MODAL: RINGKASAN HASIL ================= --}}
-<div id="modalSummary" class="font-mont hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop">
+<div id="modalSummary" class="font-mont hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
     <div class="bg-white w-full max-w-md rounded-xl shadow-xl p-6">
         <h2 class="text-base font-bold text-[#0D1C43] mb-1">Ringkasan Cek Stok</h2>
-        <p class="text-xs text-[#6B7280] mb-5">Data ini hanya ditampilkan di sesi ini dan tidak disimpan otomatis.</p>
+        <p id="sumDbStatus" class="text-xs text-[#6B7280] mb-5">Database telah diperbarui sesuai hasil cek stok.</p>
 
         <div class="space-y-2">
             <div class="flex items-center justify-between px-4 py-2.5 rounded-md border border-[#F2B80C] bg-[#F2B80C]/10">
-                <span class="text-xs text-[#F2B80C] font-medium">Belum Terjual (ditemukan saat scan)</span>
+                <span class="text-xs text-[#F2B80C] font-medium">In Stok / Belum Terjual (ditemukan saat scan)</span>
                 <span class="text-xs font-semibold text-[#F2B80C]" id="sumBelum">0</span>
             </div>
             <div class="flex items-center justify-between px-4 py-2.5 rounded-md border border-[#327437] bg-[#327437]/20">
@@ -396,6 +461,10 @@
             <div class="flex items-center justify-between px-4 py-2.5 rounded-md border border-[#6B7280] bg-gray-100">
                 <span class="text-xs text-[#6B7280] font-medium">Tidak Terscan (Checking)</span>
                 <span class="text-xs font-semibold text-[#6B7280]" id="sumChecking">0</span>
+            </div>
+            <div class="flex items-center justify-between px-4 py-2.5 rounded-md border border-indigo-300 bg-indigo-50">
+                <span class="text-xs text-indigo-800 font-medium">Diubah Terjual &rarr; In Stok</span>
+                <span class="text-xs font-semibold text-indigo-800" id="sumDiubahInStok">0</span>
             </div>
             <div class="flex items-center justify-between px-1 pt-2">
                 <span class="text-xs text-[#0D1C43]">Total Data</span>
@@ -457,7 +526,16 @@ document.addEventListener('DOMContentLoaded', function () {
         status: ['checking', 'sudah_terjual', 'belum_terjual'].includes(item.status)
             ? item.status
             : 'checking',
+        revertedFromSold: false,
+        markedSoldOnFinish: false,
     }));
+
+    const selectedItmCode = @json($selectedItem->ITM ?? '');
+    const URL_SELESAI = @json(route('inventory.opname.selesai'));
+    const CSRF_TOKEN = @json(csrf_token());
+    let changedSoldToInStokCodes = []; // daftar BC_OUT yg diubah dari Sudah Terjual -> In Stok
+    let pendingSoldConfirmItem = null;  // item yang sedang menunggu konfirmasi ubah Terjual -> In Stok
+    let lastSwapSummary = null;
 
     // Escape HTML: data masuk lewat innerHTML pada virtual scroll
     const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({
@@ -498,14 +576,21 @@ document.addEventListener('DOMContentLoaded', function () {
     const chipSudah    = document.getElementById('chipSudah');
     const chipBelum    = document.getElementById('chipBelum');
     const chipChecking = document.getElementById('chipChecking');
+    const chipDiubah   = document.getElementById('chipDiubah');
 
     const BADGE_BASE = 'inline-block min-w-[112px] px-3 py-0.5 text-xs font-semibold rounded border';
 
-    const badge = (status) => {
-        if (status === 'belum_terjual') {
-            return `<span class="${BADGE_BASE} border-[#F2B80C] bg-[#F2B80C]/10 text-[#F2B80C]">Belum Terjual</span>`;
+    const badge = (item) => {
+        if (item.status === 'belum_terjual') {
+            if (item.revertedFromSold) {
+                return `<span class="${BADGE_BASE} border-indigo-500 bg-indigo-50 text-indigo-700">In Stok (Diubah)</span>`;
+            }
+            return `<span class="${BADGE_BASE} border-[#F2B80C] bg-[#F2B80C]/10 text-[#F2B80C]">In Stok</span>`;
         }
-        if (status === 'sudah_terjual') {
+        if (item.status === 'sudah_terjual') {
+            if (item.markedSoldOnFinish) {
+                return `<span class="${BADGE_BASE} border-[#327437] bg-[#327437]/20 text-[#327437]">Sudah Terjual (Diubah)</span>`;
+            }
             return `<span class="${BADGE_BASE} border-[#327437] bg-[#327437]/20 text-[#327437]">Sudah Terjual</span>`;
         }
         return `<span class="${BADGE_BASE} border-[#6B7280] bg-white text-[#6B7280]">Checking</span>`;
@@ -539,7 +624,7 @@ document.addEventListener('DOMContentLoaded', function () {
                      data-idx="${item.idx}" style="height:${ROW_HEIGHT}px;">
                     <div class="px-4 min-w-0 truncate whitespace-nowrap text-[#0D1C43]" title="${esc(item.kode_barcode)}">${esc(item.kode_barcode)}</div>
                     <div class="px-4 min-w-0 truncate whitespace-nowrap text-[#0D1C43]" title="${esc(item.nama_barang)}">${esc(item.nama_barang)}</div>
-                    <div class="px-4 min-w-0 truncate">${badge(item.status)}</div>
+                    <div class="px-4 min-w-0 truncate">${badge(item)}</div>
                 </div>`;
         }
         rowsWrap.style.transform = `translateY(${start * ROW_HEIGHT}px)`;
@@ -615,6 +700,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (chipSudah)    chipSudah.textContent    = h.sudah_terjual;
         if (chipBelum)    chipBelum.textContent    = h.belum_terjual;
         if (chipChecking) chipChecking.textContent = h.checking;
+        if (chipDiubah)   chipDiubah.textContent   = changedSoldToInStokCodes.length;
     }
 
     function updateModalScanCounter() {
@@ -622,6 +708,8 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('fbCountChecking').textContent = h.checking;
         document.getElementById('fbCountBelum').textContent = h.belum_terjual;
         document.getElementById('fbCountSudah').textContent = h.sudah_terjual;
+        const fbDiubah = document.getElementById('fbCountDiubah');
+        if (fbDiubah) fbDiubah.textContent = changedSoldToInStokCodes.length;
     }
 
     /* =====================================================================
@@ -693,7 +781,59 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    const modalConfirmUbahTerjual = document.getElementById('modalKonfirmasiUbahTerjual');
+    const ubahSoldBarcodeEl     = document.getElementById('ubahSoldBarcode');
+    const ubahSoldNamaEl        = document.getElementById('ubahSoldNama');
+    const btnBatalUbahTerjual   = document.getElementById('btnBatalUbahTerjual');
+    const btnYaUbahTerjual      = document.getElementById('btnYaUbahTerjual');
+
+    function openConfirmUbahTerjual(item) {
+        pendingSoldConfirmItem = item;
+        if (ubahSoldBarcodeEl) ubahSoldBarcodeEl.textContent = item.kode_barcode;
+        if (ubahSoldNamaEl) ubahSoldNamaEl.textContent = item.nama_barang;
+        if (modalConfirmUbahTerjual) modalConfirmUbahTerjual.classList.remove('hidden');
+        if (btnYaUbahTerjual) setTimeout(() => btnYaUbahTerjual.focus(), 30);
+    }
+
+    function closeConfirmUbahTerjual() {
+        pendingSoldConfirmItem = null;
+        if (modalConfirmUbahTerjual) modalConfirmUbahTerjual.classList.add('hidden');
+        if (!modalScan.classList.contains('hidden')) {
+            setTimeout(() => inputKode.focus(), 30);
+        }
+    }
+
+    if (btnBatalUbahTerjual) {
+        btnBatalUbahTerjual.addEventListener('click', closeConfirmUbahTerjual);
+    }
+    if (btnYaUbahTerjual) {
+        btnYaUbahTerjual.addEventListener('click', () => {
+            const item = pendingSoldConfirmItem;
+            if (!item) {
+                closeConfirmUbahTerjual();
+                return;
+            }
+
+            item.status = 'belum_terjual';
+            item.revertedFromSold = true;
+            if (!changedSoldToInStokCodes.includes(item.kode_barcode)) {
+                changedSoldToInStokCodes.push(item.kode_barcode);
+            }
+
+            closeConfirmUbahTerjual();
+            updateModalScanCounter();
+            terapkanFilter(false);
+
+            const posisi = tampil.indexOf(item);
+            if (posisi !== -1) scrollToIndex(posisi);
+
+            showFeedback('success', `✅ ${item.kode_barcode} - ${item.nama_barang} diubah dari Terjual menjadi In Stok (Total diubah: ${changedSoldToInStokCodes.length}).`);
+        });
+    }
+
     function prosesKode(kodeInput) {
+        if (pendingSoldConfirmItem) return;
+
         let kode = bersihkan(kodeInput);
         if (!kode) return;
 
@@ -720,13 +860,16 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         if (item.status === 'sudah_terjual') {
-            showFeedback('warning', `⚠️ ${item.kode_barcode} - ${item.nama_barang}: barang ini SUDAH TERJUAL. Mohon cek kembali fisik barang!`);
+            showFeedback('warning', `⚠️ ${item.kode_barcode} - ${item.nama_barang}: tercatat Terjual. Konfirmasi untuk mengubah menjadi In Stok.`);
+            openConfirmUbahTerjual(item);
+            return;
         } else if (item.status === 'belum_terjual') {
-            showFeedback('info', `ℹ️ ${item.kode_barcode} - ${item.nama_barang} sudah pernah discan sebelumnya (Belum Terjual).`);
+            const infoExtra = item.revertedFromSold ? ' (sudah diubah ke In Stok)' : ' (In Stok)';
+            showFeedback('info', `ℹ️ ${item.kode_barcode} - ${item.nama_barang} sudah pernah discan sebelumnya${infoExtra}.`);
         } else {
-            // status masih 'checking' -> ubah jadi belum_terjual
+            // status masih 'checking' -> ubah jadi belum_terjual (In Stok)
             item.status = 'belum_terjual';
-            showFeedback('success', `✅ ${item.kode_barcode} - ${item.nama_barang}: status diubah menjadi Belum Terjual.`);
+            showFeedback('success', `✅ ${item.kode_barcode} - ${item.nama_barang}: status diubah menjadi In Stok.`);
         }
 
         updateModalScanCounter();
@@ -775,6 +918,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+        // Jika modal konfirmasi ubah Terjual -> In Stok terbuka, tahan scan baru
+        if (modalConfirmUbahTerjual && !modalConfirmUbahTerjual.classList.contains('hidden')) {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeConfirmUbahTerjual();
+            }
+            return;
+        }
 
         // Jika modal scan sedang terbuka, biarkan input modal yang menangani
         if (!modalScan.classList.contains('hidden')) {
@@ -827,14 +979,103 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     /* =====================================================================
-       5. MODAL: KONFIRMASI SELESAI + RINGKASAN
+       5. MODAL: KONFIRMASI SELESAI + PENYESUAIAN DB + RINGKASAN
           Setelah ringkasan ditutup -> redirect ke route('inventory.gudang')
           (atau ke link sidebar yang tadi diklik, kalau selesai lewat navigasi)
     ===================================================================== */
-    const modalConfirm = document.getElementById('modalConfirm');
-    const modalSummary = document.getElementById('modalSummary');
+    const modalConfirm            = document.getElementById('modalConfirm');
+    const modalSummary            = document.getElementById('modalSummary');
+    const confirmSwapBox          = document.getElementById('confirmSwapBox');
+    const confirmSwapBadge        = document.getElementById('confirmSwapBadge');
+    const confirmSwapDesc         = document.getElementById('confirmSwapDesc');
+    const confirmCheckingListWrap = document.getElementById('confirmCheckingListWrap');
+    const confirmCheckingList     = document.getElementById('confirmCheckingList');
+    const confirmCheckingPickCount= document.getElementById('confirmCheckingPickCount');
+    const confirmErrorMsg         = document.getElementById('confirmErrorMsg');
+    const btnYaSelesai            = document.getElementById('btnYaSelesai');
+    const btnBatalSelesai         = document.getElementById('btnBatalSelesai');
+
+    let requiredSwapCount = 0;
+
+    function updateCheckingPickCounter() {
+        const checkboxes = Array.from(confirmCheckingList.querySelectorAll('.chk-checking-sold'));
+        const checkedCount = checkboxes.filter(cb => cb.checked).length;
+        if (confirmCheckingPickCount) {
+            confirmCheckingPickCount.textContent = `${checkedCount}/${requiredSwapCount} dipilih`;
+        }
+        checkboxes.forEach(cb => {
+            if (!cb.checked && checkedCount >= requiredSwapCount) {
+                cb.disabled = true;
+                cb.closest('label')?.classList.add('opacity-50');
+            } else {
+                cb.disabled = false;
+                cb.closest('label')?.classList.remove('opacity-50');
+            }
+        });
+        if (btnYaSelesai) {
+            btnYaSelesai.disabled = (requiredSwapCount > 0 && checkedCount !== requiredSwapCount);
+            btnYaSelesai.classList.toggle('opacity-50', btnYaSelesai.disabled);
+            btnYaSelesai.classList.toggle('cursor-not-allowed', btnYaSelesai.disabled);
+        }
+    }
 
     function openConfirmModal() {
+        if (confirmErrorMsg) {
+            confirmErrorMsg.classList.add('hidden');
+            confirmErrorMsg.textContent = '';
+        }
+
+        const changedCount = changedSoldToInStokCodes.length;
+        const checkingItems = stokData.filter(d => d.status === 'checking');
+        requiredSwapCount = Math.min(changedCount, checkingItems.length);
+
+        if (changedCount > 0 && confirmSwapBox) {
+            confirmSwapBox.classList.remove('hidden');
+            confirmSwapBadge.textContent = `${changedCount} diubah ke In Stok`;
+
+            if (checkingItems.length > 0) {
+                let desc = `Terdapat <strong>${changedCount} barang</strong> yang diubah dari <strong>Terjual &rarr; In Stok</strong>. `
+                    + `Sebanyak <strong>${requiredSwapCount} barang</strong> yang tidak ter-scan (Checking) akan diubah statusnya menjadi <strong>Terjual</strong> lalu database diperbarui.`;
+                if (changedCount > checkingItems.length) {
+                    const sisa = changedCount - checkingItems.length;
+                    desc += ` <span class="text-red-700 font-semibold">(Catatan: barang Checking hanya tersedia ${checkingItems.length}, sehingga ${sisa} barang lainnya langsung dilepas status terjualnya di DB agar sesuai stok fisik.)</span>`;
+                }
+                confirmSwapDesc.innerHTML = desc;
+
+                confirmCheckingListWrap.classList.remove('hidden');
+                confirmCheckingList.innerHTML = checkingItems.map((c, idx) => `
+                    <label class="flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-indigo-50/50 transition">
+                        <span class="flex items-center gap-2 min-w-0">
+                            <input type="checkbox" class="chk-checking-sold w-3.5 h-3.5 accent-[#0D1C43] cursor-pointer" value="${esc(c.kode_barcode)}" ${idx < requiredSwapCount ? 'checked' : ''}>
+                            <span class="font-mono font-semibold text-[#0D1C43] truncate">${esc(c.kode_barcode)}</span>
+                        </span>
+                        <span class="text-[11px] text-gray-500 shrink-0">${idx < requiredSwapCount ? 'Otomatis' : 'Checking'}</span>
+                    </label>
+                `).join('');
+
+                confirmCheckingList.querySelectorAll('.chk-checking-sold').forEach(cb => {
+                    cb.addEventListener('change', updateCheckingPickCounter);
+                });
+                updateCheckingPickCounter();
+            } else {
+                confirmSwapDesc.innerHTML = `Terdapat <strong>${changedCount} barang</strong> yang diubah dari <strong>Terjual &rarr; In Stok</strong>, dan tidak ada barang Checking yang tersisa. Database akan diperbarui sesuai kondisi fisik (In Stok).`;
+                confirmCheckingListWrap.classList.add('hidden');
+                confirmCheckingList.innerHTML = '';
+                if (btnYaSelesai) {
+                    btnYaSelesai.disabled = false;
+                    btnYaSelesai.classList.remove('opacity-50', 'cursor-not-allowed');
+                }
+            }
+        } else if (confirmSwapBox) {
+            confirmSwapBox.classList.add('hidden');
+            confirmCheckingListWrap.classList.add('hidden');
+            confirmCheckingList.innerHTML = '';
+            if (btnYaSelesai) {
+                btnYaSelesai.disabled = false;
+                btnYaSelesai.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
         modalConfirm.classList.remove('hidden');
     }
     function closeConfirmModal() {
@@ -846,26 +1087,96 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('sumBelum').textContent = h.belum_terjual;
         document.getElementById('sumSudah').textContent = h.sudah_terjual;
         document.getElementById('sumChecking').textContent = h.checking;
+        const sumDiubah = document.getElementById('sumDiubahInStok');
+        if (sumDiubah) sumDiubah.textContent = changedSoldToInStokCodes.length;
         document.getElementById('sumTotal').textContent = stokData.length;
+
+        const sumDbStatus = document.getElementById('sumDbStatus');
+        if (sumDbStatus && lastSwapSummary) {
+            if (changedSoldToInStokCodes.length > 0) {
+                sumDbStatus.textContent = `Database telah diperbarui: ${lastSwapSummary.restored_count} barang menjadi In Stok, ${lastSwapSummary.swapped_count} barang Checking menjadi Terjual (Stok tersimpan: ${lastSwapSummary.stok} unit).`;
+            } else {
+                sumDbStatus.textContent = `Sesi cek stok selesai dan stok database (${lastSwapSummary.stok} unit) telah disinkronkan.`;
+            }
+        }
+
         modalSummary.classList.remove('hidden');
     }
 
-    function selesaikanSesi() {
-        sesiSelesai = true;
-        closeConfirmModal();
-        closeScanModal();
-        openSummaryModal();
+    async function selesaikanSesi() {
+        const selectedCheckingCodes = Array.from(confirmCheckingList.querySelectorAll('.chk-checking-sold:checked'))
+            .map(cb => cb.value);
+
+        if (btnYaSelesai) {
+            btnYaSelesai.disabled = true;
+            btnYaSelesai.textContent = 'Menyimpan ke DB...';
+        }
+        if (btnBatalSelesai) btnBatalSelesai.disabled = true;
+        if (confirmErrorMsg) {
+            confirmErrorMsg.classList.add('hidden');
+            confirmErrorMsg.textContent = '';
+        }
+
+        try {
+            const res = await fetch(URL_SELESAI, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': CSRF_TOKEN,
+                },
+                body: JSON.stringify({
+                    itm: selectedItmCode,
+                    restored_codes: changedSoldToInStokCodes,
+                    sold_codes: selectedCheckingCodes,
+                }),
+            });
+
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                throw new Error(json.message || 'Gagal memperbarui database.');
+            }
+
+            // Ubah status barang Checking yang dipilih menjadi Sudah Terjual di UI
+            const soldSet = new Set(selectedCheckingCodes);
+            stokData.forEach(item => {
+                if (item.status === 'checking' && soldSet.has(item.kode_barcode)) {
+                    item.status = 'sudah_terjual';
+                    item.markedSoldOnFinish = true;
+                }
+            });
+
+            lastSwapSummary = json.data || null;
+            terapkanFilter(false);
+
+            sesiSelesai = true;
+            closeConfirmModal();
+            closeScanModal();
+            openSummaryModal();
+        } catch (err) {
+            console.error('Error selesai opname:', err);
+            if (confirmErrorMsg) {
+                confirmErrorMsg.textContent = err.message || 'Gagal memperbarui database. Silakan coba lagi.';
+                confirmErrorMsg.classList.remove('hidden');
+            }
+        } finally {
+            if (btnYaSelesai) {
+                btnYaSelesai.disabled = false;
+                btnYaSelesai.textContent = 'Ya, Selesai & Simpan DB';
+            }
+            if (btnBatalSelesai) btnBatalSelesai.disabled = false;
+        }
     }
 
     document.getElementById('btnSelesai').addEventListener('click', () => {
         pendingNavHref = URL_GUDANG; // selesai manual -> setelah ringkasan, arahkan ke gudang
         openConfirmModal();
     });
-    document.getElementById('btnBatalSelesai').addEventListener('click', () => {
+    btnBatalSelesai.addEventListener('click', () => {
         pendingNavHref = null; // batal -> reset tujuan, tetap di halaman
         closeConfirmModal();
     });
-    document.getElementById('btnYaSelesai').addEventListener('click', selesaikanSesi);
+    btnYaSelesai.addEventListener('click', selesaikanSesi);
 
     const btnPrintSummary = document.getElementById('btnPrintSummary');
     if (btnPrintSummary) {

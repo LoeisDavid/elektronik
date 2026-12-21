@@ -73,7 +73,7 @@
                         oninput="handleSearchItmInput(this.value)"
                         onkeydown="handleSearchItmKeydown(event)"
                         onfocus="handleSearchItmFocus()"
-                        placeholder="Cari nama, harga, kode produk (ITM) / scan barcode..."
+                        placeholder="Cari nama, harga, kode ITM / scan barcode (BC_OUT atau ITM)..."
                         class="flex-1 min-w-0 bg-transparent text-base text-black placeholder-gray-500 outline-none" />
 
                     {{-- Tombol Clear Search --}}
@@ -110,7 +110,7 @@
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                             </svg>
-                            <span>Mencari di tabel ITM...</span>
+                            <span>Mencari produk (ITM / BC_OUT)...</span>
                         </div>
                     </div>
                     <div id="listHasilSearchItm" class="divide-y divide-gray-100"></div>
